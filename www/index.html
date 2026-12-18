@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e5322d">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Scan Dokumen</title>
+<style>
+:root{--bg:#f4f5f7;--fg:#1c1e21;--card:#fff;--ac:#e5322d;--mu:#6b7280;--bd:#d9dce1;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--fg:#eceef1;--card:#22252a;--mu:#9aa1ab;--bd:#363a41;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15171a;--fg:#eceef1;--card:#22252a;--mu:#9aa1ab;--bd:#363a41;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;font-size:18px}
+header span{color:var(--mu);font-size:13px}
+main{max-width:760px;margin:0 auto;padding:0 12px 24px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:12px 0}
+button,.btn,select,input[type=text]{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:10px;padding:10px 14px}
+button,.btn{cursor:pointer}
+.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+button.on{border-color:var(--ac);color:var(--ac);font-weight:600}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:8px;text-align:center}
+.card canvas{width:100%;height:170px;object-fit:contain;background:var(--bg);border-radius:6px}
+.card div{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:13px}
+.card button{padding:4px 8px;border-radius:6px}
+.stage{position:relative;display:flex;justify-content:center}
+#cv,#pv{max-width:100%;touch-action:none;border-radius:6px;background:var(--card)}
+#pv{max-height:56vh;object-fit:contain;touch-action:auto}
+#lp{position:absolute;display:none;width:120px;height:120px;border-radius:50%;border:3px solid var(--ac);pointer-events:none;box-shadow:0 2px 10px #0006}
+#empty{text-align:center;color:var(--mu);padding:40px 10px}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;display:none;z-index:9;max-width:90%;text-align:center}
+.sl{display:flex;align-items:center;gap:10px;margin:10px 4px}.sl input{flex:1;accent-color:var(--ac);min-width:0}.sl b{min-width:52px;text-align:right}
+.xp{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+.xp input[type=text]{flex:1 1 140px;min-width:0}
+.lbl{width:100%;text-align:center;color:var(--mu);font-size:13px;margin:2px 0 -4px}
+#pst button{padding:6px 12px}
+[hidden]{display:none!important}
+</style></head>
+<body>
+<header><b>📄 Scan Dokumen</b><span id="cnt"></span></header>
+<main>
+<section id="home">
+ <div class="bar">
+  <label class="btn pri">📷 Kamera<input id="fc" type="file" accept="image/*" capture="environment" hidden></label>
+  <label class="btn">🖼 Galeri<input id="fg" type="file" accept="image/*" multiple hidden></label>
+ </div>
+ <div id="empty">Belum ada halaman. Foto dokumen atau pilih gambar dari galeri untuk mulai.</div>
+ <div id="grid"></div>
+ <div id="exp" hidden>
+  <div class="xp">
+   <input type="text" id="fn" value="dokumen-scan" aria-label="Nama file" maxlength="60">
+   <select id="qs" aria-label="Kualitas"><option value="s">Kualitas: Kecil</option><option value="m" selected>Kualitas: Sedang</option><option value="h">Kualitas: Tinggi</option></select>
+   <select id="ps" aria-label="Ukuran PDF"><option value="fit">PDF: Sesuai halaman</option><option value="a4">PDF: A4</option></select>
+  </div>
+  <div class="lbl">Bagikan (WhatsApp, Telegram, Email, dll)</div>
+  <div class="bar"><button class="pri" id="sPdf">📤 Bagikan PDF</button><button class="pri" id="sJpg">📤 Bagikan JPG</button></div>
+  <div class="lbl">Simpan ke perangkat</div>
+  <div class="bar"><button id="bpdf">⬇ Simpan PDF</button><button id="bjpg">⬇ Simpan JPG</button></div>
+ </div>
+</section>
+<section id="crop" hidden>
+ <p style="text-align:center;color:var(--mu);margin:4px">Seret keempat sudut agar pas dengan tepi dokumen</p>
+ <div class="stage"><canvas id="cv"></canvas><canvas id="lp" width="120" height="120"></canvas></div>
+ <div class="bar"><button id="auto">✨ Deteksi otomatis</button><button id="reset">Reset</button><button id="cc">Batal</button><button class="pri" id="ok">Lanjut</button></div>
+</section>
+<section id="filt" hidden>
+ <div class="stage"><canvas id="pv"></canvas></div>
+ <div class="bar" id="chips"></div>
+ <div id="amtBox">
+  <div class="sl"><span>Intensitas</span><input type="range" id="amt" min="0" max="100" step="5" value="100"><b id="amtv">100%</b></div>
+  <div class="bar" id="pst"></div>
+ </div>
+ <div class="bar"><button id="rot">↻ Putar</button><button id="back">Atur sudut</button><button class="pri" id="save">Simpan halaman</button></div>
+</section>
+</main>
+<div id="toast"></div>
+<script src="jspdf.umd.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const show=id=>{for(const s of['home','crop','filt'])$('#'+s).hidden=s!=id};
+let pages=[],P=null,isNew=false,queue=[],sc=1,drag=-1;
+const cv=$('#cv'),cx=cv.getContext('2d'),lp=$('#lp'),lx=lp.getContext('2d');
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3500)}
+const tick=()=>new Promise(r=>setTimeout(r,30));
+
+/* ---------- input ---------- */
+$('#fc').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+$('#fg').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+function addFiles(fl){queue.push(...fl);if(!P)nextQ()}
+function nextQ(){
+ const f=queue.shift();
+ if(!f){P=null;render();show('home');return}
+ const im=new Image();
+ im.onload=()=>{
+  const k=Math.min(1,2000/Math.max(im.width,im.height)),c=document.createElement('canvas');
+  c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(im.src);
+  P={src:c,filter:'auto',amt:100,rot:0,corners:detect(c)};isNew=true;openCrop();
+ };
+ im.onerror=()=>{toast('Gambar tidak bisa dibuka');nextQ()};
+ im.src=URL.createObjectURL(f);
+}
+
+/* ---------- crop editor ---------- */
+function openCrop(){
+ show('crop');
+ const s=P.src,W=Math.min(innerWidth-24,720),H=innerHeight*.6;
+ sc=Math.min(W/s.width,H/s.height);cv.width=Math.round(s.width*sc);cv.height=Math.round(s.height*sc);draw();
+}
+function draw(){
+ const s=P.src,q=P.corners;
+ cx.clearRect(0,0,cv.width,cv.height);cx.drawImage(s,0,0,cv.width,cv.height);
+ cx.beginPath();q.forEach((p,i)=>cx[i?'lineTo':'moveTo'](p[0]*sc,p[1]*sc));cx.closePath();
+ cx.fillStyle='rgba(229,50,45,.15)';cx.fill();cx.strokeStyle='#e5322d';cx.lineWidth=2;cx.stroke();
+ q.forEach((p,i)=>{cx.beginPath();cx.arc(p[0]*sc,p[1]*sc,11,0,7);cx.fillStyle=i==drag?'#e5322d':'rgba(255,255,255,.9)';cx.fill();cx.stroke()});
+}
+const pt=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width/sc,(e.clientY-r.top)*cv.height/r.height/sc]};
+cv.onpointerdown=e=>{
+ const[x,y]=pt(e);let b=1e9;
+ P.corners.forEach((c,i)=>{const d=Math.hypot(c[0]-x,c[1]-y)*sc;if(d<b){b=d;drag=i}});
+ if(b>70){drag=-1;return}
+ cv.setPointerCapture(e.pointerId);mv(e);
+};
+cv.onpointermove=e=>{if(drag>=0)mv(e)};
+cv.onpointerup=cv.onpointercancel=()=>{drag=-1;lp.style.display='none';draw()};
+function mv(e){
+ const[x,y]=pt(e),s=P.src;P.corners[drag]=[clamp(x,0,s.width),clamp(y,0,s.height)];draw();
+ const st=cv.parentElement.getBoundingClientRect(),c=P.corners[drag];
+ lx.clearRect(0,0,120,120);lx.drawImage(s,c[0]-25,c[1]-25,50,50,0,0,120,120);
+ lx.strokeStyle='#e5322d';lx.lineWidth=1;lx.beginPath();lx.moveTo(60,0);lx.lineTo(60,120);lx.moveTo(0,60);lx.lineTo(120,60);lx.stroke();
+ let l=e.clientX-st.left-60,t=e.clientY-st.top-160;if(t<0)t=e.clientY-st.top+50;
+ lp.style.left=l+'px';lp.style.top=t+'px';lp.style.display='block';
+}
+$('#reset').onclick=()=>{const s=P.src,m=.05;P.corners=[[s.width*m,s.height*m],[s.width*(1-m),s.height*m],[s.width*(1-m),s.height*(1-m)],[s.width*m,s.height*(1-m)]];draw()};
+$('#auto').onclick=()=>{P.corners=detect(P.src);draw()};
+$('#cc').onclick=()=>{if(isNew)nextQ();else{P=null;show('home')}};
+$('#ok').onclick=()=>{
+ try{P.warped=warp(P.src,P.corners);P.fk=null}catch(e){toast('Sudut tidak valid, atur ulang');return}
+ show('filt');buildChips();applyF();
+};
+
+/* ---------- auto edge detection (Otsu + largest bright blob) ---------- */
+function detect(c){
+ const w=160,h=Math.max(8,Math.round(160*c.height/c.width)),t=document.createElement('canvas');t.width=w;t.height=h;
+ const g=t.getContext('2d');g.drawImage(c,0,0,w,h);const d=g.getImageData(0,0,w,h).data,n=w*h,L=new Uint8Array(n),H=new Array(256).fill(0);
+ for(let i=0;i<n;i++){L[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];H[L[i]]++}
+ let sum=0;for(let i=0;i<256;i++)sum+=i*H[i];
+ let sb=0,wb=0,mx=0,th=128;
+ for(let i=0;i<256;i++){wb+=H[i];if(!wb)continue;const wf=n-wb;if(!wf)break;sb+=i*H[i];const mb=sb/wb,mf=(sum-sb)/wf,v=wb*wf*(mb-mf)**2;if(v>mx){mx=v;th=i}}
+ const M=new Uint8Array(n);for(let i=0;i<n;i++)M[i]=L[i]>th?1:0;
+ let bo=0,bt=0;for(let x=0;x<w;x++){bo+=M[x]+M[(h-1)*w+x];bt+=2}for(let y=0;y<h;y++){bo+=M[y*w]+M[y*w+w-1];bt+=2}
+ if(bo/bt>.5)for(let i=0;i<n;i++)M[i]^=1;
+ const seen=new Uint8Array(n),stk=new Int32Array(n);let best=null;
+ for(let s=0;s<n;s++){
+  if(!M[s]||seen[s])continue;
+  let sp=0,area=0,a=[1e9,0],b=[-1e9,0],cc=[-1e9,0],dd=[1e9,0];stk[sp++]=s;seen[s]=1;
+  while(sp){
+   const i=stk[--sp],x=i%w,y=(i/w)|0;area++;
+   if(x+y<a[0])a=[x+y,x,y];if(x+y>b[0])b=[x+y,x,y];if(x-y>cc[0])cc=[x-y,x,y];if(x-y<dd[0])dd=[x-y,x,y];
+   if(x>0&&M[i-1]&&!seen[i-1]){seen[i-1]=1;stk[sp++]=i-1}
+   if(x<w-1&&M[i+1]&&!seen[i+1]){seen[i+1]=1;stk[sp++]=i+1}
+   if(y>0&&M[i-w]&&!seen[i-w]){seen[i-w]=1;stk[sp++]=i-w}
+   if(y<h-1&&M[i+w]&&!seen[i+w]){seen[i+w]=1;stk[sp++]=i+w}
+  }
+  if(!best||area>best.area)best={area,q:[a,cc,b,dd]};
+ }
+ const k=c.width/w,s=c.width,hh=c.height;
+ if(!best||best.area<n*.08){const m=.05;return[[s*m,hh*m],[s*(1-m),hh*m],[s*(1-m),hh*(1-m)],[s*m,hh*(1-m)]]}
+ return best.q.map(p=>[clamp((p[1]+.5)*k,0,s),clamp((p[2]+.5)*k,0,hh)]);
+}
+
+/* ---------- homography + unwarp ---------- */
+function solve(A,b){
+ const n=8;
+ for(let i=0;i<n;i++){
+  let m=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;
+  [A[i],A[m]]=[A[m],A[i]];[b[i],b[m]]=[b[m],b[i]];
+  for(let r=i+1;r<n;r++){const f=A[r][i]/A[i][i];for(let k=i;k<n;k++)A[r][k]-=f*A[i][k];b[r]-=f*b[i]}
+ }
+ const x=Array(n);
+ for(let i=n-1;i>=0;i--){let s=b[i];for(let k=i+1;k<n;k++)s-=A[i][k]*x[k];x[i]=s/A[i][i]}
+ return x;
+}
+function warp(src,q){
+ const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ let w=Math.max(d(q[0],q[1]),d(q[3],q[2])),h=Math.max(d(q[0],q[3]),d(q[1],q[2]));
+ const k=Math.min(1,1800/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
+ if(w<8||h<8)throw 0;
+ const A=[],b=[];
+ [[0,0],[w,0],[w,h],[0,h]].forEach(([u,v],i)=>{const[x,y]=q[i];A.push([u,v,1,0,0,0,-x*u,-x*v],[0,0,0,u,v,1,-y*u,-y*v]);b.push(x,y)});
+ const H=solve(A,b);if(H.some(v=>!isFinite(v)))throw 0;
+ const sw=src.width,sh=src.height,sd=src.getContext('2d').getImageData(0,0,sw,sh).data;
+ const o=document.createElement('canvas');o.width=w;o.height=h;const oc=o.getContext('2d'),od=oc.createImageData(w,h),p=od.data;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const z=H[6]*x+H[7]*y+1,fx=clamp((H[0]*x+H[1]*y+H[2])/z,0,sw-1.001),fy=clamp((H[3]*x+H[4]*y+H[5])/z,0,sh-1.001);
+  const x0=fx|0,y0=fy|0,ax=fx-x0,ay=fy-y0,i=(y0*sw+x0)*4,j=i+sw*4,o4=(y*w+x)*4;
+  for(let c=0;c<4;c++)p[o4+c]=(sd[i+c]*(1-ax)+sd[i+4+c]*ax)*(1-ay)+(sd[j+c]*(1-ax)+sd[j+4+c]*ax)*ay;
+ }
+ oc.putImageData(od,0,0);return o;
+}
+
+/* ---------- filters (with adjustable intensity 0-100%) ---------- */
+const FL=[['auto','Auto Scan'],['bw','Hitam Putih'],['gray','Grayscale'],['color','Warna Cerah'],['sharp','Tajamkan'],['orig','Asli']];
+function buildChips(){
+ const c=$('#chips');c.innerHTML='';
+ FL.forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.className=P.filter==k?'on':'';b.onclick=()=>{P.filter=k;buildChips();applyF()};c.appendChild(b)});
+ const pb=$('#pst');pb.innerHTML='';
+ [25,50,75,100].forEach(v=>{const b=document.createElement('button');b.textContent=v+'%';b.className=P.amt==v?'on':'';b.onclick=()=>{setAmt(v);applyF()};pb.appendChild(b)});
+ syncAmt();
+}
+function syncAmt(){
+ $('#amt').value=P.amt;$('#amtv').textContent=P.amt+'%';$('#amtBox').hidden=P.filter=='orig';
+ [...$('#pst').children].forEach(b=>b.className=b.textContent==P.amt+'%'?'on':'');
+}
+function setAmt(v){P.amt=clamp(+v,0,100);syncAmt()}
+let raf=0;
+$('#amt').oninput=e=>{setAmt(e.target.value);cancelAnimationFrame(raf);raf=requestAnimationFrame(applyF)};
+
+/* compute the 100% filtered pixels from original pixels O (RGBA Uint8ClampedArray) */
+function compute(c,f,O){
+ const w=c.width,h=c.height,d=new Uint8ClampedArray(O);
+ if(f=='orig')return d;
+ if(f=='sharp'){
+  const rw=w*4;
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=(y*w+x)*4;
+   for(let k=0;k<3;k++)d[i+k]=clamp(5*O[i+k]-O[i+k-4]-O[i+k+4]-O[i+k-rw]-O[i+k+rw],0,255)}
+  return d;
+ }
+ let bg=null;
+ if(f=='auto'||f=='bw'){
+  const s=document.createElement('canvas');s.width=Math.max(2,w>>4);s.height=Math.max(2,h>>4);
+  s.getContext('2d').drawImage(c,0,0,s.width,s.height);
+  const u=document.createElement('canvas');u.width=w;u.height=h;const ug=u.getContext('2d');ug.imageSmoothingQuality='high';ug.drawImage(s,0,0,w,h);
+  bg=ug.getImageData(0,0,w,h).data;
+ }
+ for(let i=0;i<d.length;i+=4){
+  const r=d[i],g=d[i+1],b=d[i+2],l=.299*r+.587*g+.114*b;
+  if(f=='auto'){for(let k=0;k<3;k++)d[i+k]=clamp(((d[i+k]/(bg[i+k]+1)*245)-45)*255/190,0,255)}
+  else if(f=='bw'){const bl=.299*bg[i]+.587*bg[i+1]+.114*bg[i+2],v=clamp((l/(bl+1)-.72)/.18,0,1)*255;d[i]=d[i+1]=d[i+2]=v}
+  else if(f=='gray'){const v=clamp((l-128)*1.2+135,0,255);d[i]=d[i+1]=d[i+2]=v}
+  else if(f=='color'){for(let k=0;k<3;k++){const v=l+(d[i+k]-l)*1.4;d[i+k]=clamp((v-128)*1.12+135,0,255)}}
+ }
+ return d;
+}
+function applyF(){
+ const c=P.warped,w=c.width,h=c.height;
+ if(P.fk!==P.filter||!P.O){P.O=c.getContext('2d').getImageData(0,0,w,h).data;P.F=compute(c,P.filter,P.O);P.fk=P.filter}
+ const O=P.O,F=P.F,a=P.amt/100,im=new ImageData(w,h),d=im.data;
+ for(let i=0;i<d.length;i+=4){d[i]=O[i]+(F[i]-O[i])*a;d[i+1]=O[i+1]+(F[i+1]-O[i+1])*a;d[i+2]=O[i+2]+(F[i+2]-O[i+2])*a;d[i+3]=255}
+ const t=document.createElement('canvas');t.width=w;t.height=h;t.getContext('2d').putImageData(im,0,0);
+ const rot=P.rot,o=document.createElement('canvas'),odd=rot%2;o.width=odd?h:w;o.height=odd?w:h;
+ const g=o.getContext('2d');g.translate(o.width/2,o.height/2);g.rotate(rot*Math.PI/2);g.drawImage(t,-w/2,-h/2);
+ P.out=o;
+ const pv=$('#pv');pv.width=o.width;pv.height=o.height;pv.getContext('2d').drawImage(o,0,0);
+}
+$('#rot').onclick=()=>{P.rot=(P.rot+1)%4;applyF()};
+$('#back').onclick=openCrop;
+$('#save').onclick=()=>{if(isNew)pages.push(P);P.O=P.F=null;P.fk=null;nextQ()};
+
+/* ---------- page list ---------- */
+function render(){
+ const g=$('#grid');g.innerHTML='';
+ pages.forEach((p,i)=>{
+  const c=document.createElement('div');c.className='card';
+  const t=document.createElement('canvas');t.width=300;t.height=340;
+  const tg=t.getContext('2d'),k=Math.min(300/p.out.width,340/p.out.height),tw=p.out.width*k,th=p.out.height*k;
+  tg.drawImage(p.out,(300-tw)/2,(340-th)/2,tw,th);c.appendChild(t);
+  const r=document.createElement('div');
+  const mk=(txt,fn)=>{const b=document.createElement('button');b.textContent=txt;b.onclick=fn;return b};
+  r.append(mk('◀',()=>{if(i>0){[pages[i-1],pages[i]]=[pages[i],pages[i-1]];render()}}),
+   mk('✎',()=>{P=p;isNew=false;openCrop()}),
+   mk('✕',()=>{pages.splice(i,1);render()}),
+   mk('▶',()=>{if(i<pages.length-1){[pages[i+1],pages[i]]=[pages[i],pages[i+1]];render()}}));
+  const lab=document.createElement('div');lab.style.justifyContent='center';lab.textContent='Hal. '+(i+1);
+  c.append(lab,r);g.appendChild(c);
+ });
+ $('#empty').hidden=pages.length>0;$('#exp').hidden=!pages.length;
+ $('#cnt').textContent=pages.length?pages.length+' halaman':'';
+}
+
+/* ---------- export: build files ---------- */
+const QS={s:[1200,.7],m:[1800,.85],h:[4000,.92]};
+const base=()=>($('#fn').value.trim().replace(/[\\/:*?"<>|]+/g,'-')||'dokumen-scan');
+function sized(c){
+ const mx=QS[$('#qs').value][0],k=Math.min(1,mx/Math.max(c.width,c.height));if(k==1)return c;
+ const o=document.createElement('canvas');o.width=Math.round(c.width*k);o.height=Math.round(c.height*k);
+ o.getContext('2d').drawImage(c,0,0,o.width,o.height);return o;
+}
+function mkPdf(){
+ const J=window.jspdf.jsPDF,a4=$('#ps').value=='a4',q=QS[$('#qs').value][1];let pdf;
+ pages.forEach((p,i)=>{
+  let W,H,x=0,y=0,w,h;
+  if(a4){const land=p.out.width>p.out.height;W=land?297:210;H=land?210:297;const k=Math.min(W/p.out.width,H/p.out.height);w=p.out.width*k;h=p.out.height*k;x=(W-w)/2;y=(H-h)/2}
+  else{W=w=210;H=h=210*p.out.height/p.out.width}
+  const o=H>W?'p':'l';
+  if(!i)pdf=new J({unit:'mm',format:[W,H],orientation:o});else pdf.addPage([W,H],o);
+  pdf.addImage(sized(p.out).toDataURL('image/jpeg',q),'JPEG',x,y,w,h);
+ });
+ return pdf.output('blob');
+}
+async function mkJpgs(){
+ const q=QS[$('#qs').value][1],n=base(),out=[];
+ for(let i=0;i<pages.length;i++){
+  const b=await new Promise(r=>sized(pages[i].out).toBlob(r,'image/jpeg',q));
+  out.push({name:n+(pages.length>1?'-'+(i+1):'')+'.jpg',blob:b});
+ }
+ return out;
+}
+async function build(kind){
+ if(kind=='pdf'){
+  if(!window.jspdf){toast('Pustaka PDF belum termuat');return null}
+  toast('Menyiapkan PDF…');await tick();
+  return[{name:base()+'.pdf',blob:mkPdf()}];
+ }
+ toast('Menyiapkan JPG…');await tick();return mkJpgs();
+}
+
+/* ---------- export: save & share ---------- */
+const NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+const b64=b=>new Promise((r,j)=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.onerror=j;f.readAsDataURL(b)});
+function dlAnchor(name,blob){
+ const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+}
+async function shareFiles(files){
+ try{
+  if(NATIVE){
+   const{Filesystem:FS,Share}=Capacitor.Plugins,uris=[];
+   for(const f of files){const r=await FS.writeFile({path:'share/'+f.name,data:await b64(f.blob),directory:'CACHE',recursive:true});uris.push(r.uri)}
+   await Share.share({title:files[0].name,files:uris,dialogTitle:'Bagikan ke…'});
+  }else{
+   const fs=files.map(f=>new File([f.blob],f.name,{type:f.blob.type}));
+   if(navigator.canShare&&navigator.canShare({files:fs}))await navigator.share({files:fs,title:files[0].name});
+   else{files.forEach(f=>dlAnchor(f.name,f.blob));toast('Browser ini tidak mendukung berbagi file, file diunduh.')}
+  }
+ }catch(e){if(e&&(e.name=='AbortError'||/cancel/i.test(e.message||'')))return;toast('Gagal membagikan: '+(e.message||e))}
+}
+async function saveFiles(files){
+ if(!NATIVE){files.forEach(f=>dlAnchor(f.name,f.blob));toast('Diunduh: '+files.length+' file');return}
+ try{
+  const FS=Capacitor.Plugins.Filesystem;
+  try{await FS.requestPermissions()}catch(_){}
+  for(const f of files)await FS.writeFile({path:'ScanDokumen/'+f.name,data:await b64(f.blob),directory:'DOCUMENTS',recursive:true});
+  toast('Tersimpan di Dokumen/ScanDokumen ('+files.length+' file)');
+ }catch(e){toast('Tidak bisa simpan langsung, pilih tujuan penyimpanan…');await shareFiles(files)}
+}
+const act=(kind,fn)=>async()=>{const f=await build(kind);if(f)await fn(f)};
+$('#sPdf').onclick=act('pdf',shareFiles);
+$('#sJpg').onclick=act('jpg',shareFiles);
+$('#bpdf').onclick=act('pdf',saveFiles);
+$('#bjpg').onclick=act('jpg',saveFiles);
+
+if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
+render();
+</script>
+</body></html>
